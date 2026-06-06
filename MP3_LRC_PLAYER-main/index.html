@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HTML5 LRC 繁簡中文同步播放器 (精讀優化版)</title>
+    <!-- JSZip：瀏覽器端 ZIP 解壓，無需安裝 -->
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    <style>
+        /* 配對狀態標籤 */
+        #pair-status { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+        .pair-tag {
+            font-size: 12px;
+            padding: 2px 10px;
+            border-radius: 10px;
+            background: #FDF6E3;
+            border: 1px solid #93A1A1;
+            color: #657B83;
+        }
+        .pair-tag.ok   { background:#d4edda; border-color:#5CBB7A; color:#2d6a3f; }
+        .pair-tag.wait { background:#fff3cd; border-color:#B58900; color:#856404; }
+        /* 拖放提示層 */
+        #drop-overlay {
+            display: none;
+            position: fixed; inset: 0;
+            background: rgba(38,139,210,0.15);
+            border: 3px dashed #268BD2;
+            z-index: 200;
+            align-items: center; justify-content: center;
+            font-size: 26px; font-weight: bold; color: #268BD2;
+        }
+        #drop-overlay.active { display:flex; }
+        /* 批次載入按鈕特色色 */
+        .btn-batch { background-color: #268BD2 !important; }
+        /* ZIP 載入按鈕 */
+        .btn-zip { background-color: #CB4B16 !important; }
+        /* ZIP 載入中動畫 */
+        @keyframes zip-pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .btn-zip.loading { animation: zip-pulse 0.8s infinite; pointer-events: none; }
+    </style>
+    <style>
+        body {
+            font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+            background-color: #FDF6E3; /* 護眼米黃色：降低反光與眼睛疲勞 */
+            color: #586E75; /* 舒適灰綠深色：適中的對比度 */
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #top-panel {
+            background-color: #EEE8D5; /* 稍深的米色作為頂部區隔 */
+            padding: 15px 25px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 10;
+        }
+        .control-row {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+        .file-input-btn {
+            background-color: #93A1A1; /* 低飽和度的灰藍綠 */
+            color: #FDF6E3;
+            padding: 10px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+            user-select: none;
+            transition: opacity 0.2s ease;
+        }
+        .file-input-btn:hover { opacity: 0.8; }
+        input[type="file"] { display: none; }
+        #status-lbl {
+            color: #657B83;
+            font-weight: 500;
+            font-size: 14px;
+            flex-grow: 1;
+        }
+        audio {
+            flex-grow: 1;
+            height: 40px;
+        }
+        .speed-ctrl-group {
+            display: flex;
+            align-items: center;
+            background: #FDF6E3;
+            border: 1px solid #93A1A1;
+            border-radius: 4px;
+        }
+        .speed-btn {
+            padding: 8px 14px;
+            cursor: pointer;
+            border: none;
+            background: transparent;
+            color: #586E75;
+        }
+        .speed-btn:hover { background: #EEE8D5; }
+        #speed-display {
+            font-weight: bold;
+            min-width: 65px;
+            text-align: center;
+            color: #B58900;
+        }
+        
+        #lyric-container {
+            flex-grow: 1;
+            background-color: transparent;
+            margin: 0;
+            border: none;
+            overflow-y: auto;
+            padding: 45vh 12%; /* 稍微減少左右留白，利用更多空間 */
+            box-sizing: border-box;
+            text-align: center;
+            /* 強制取消任何平滑捲動行為 */
+            scroll-behavior: auto !important;
+        }
+        .lyric-line {
+            padding: 15px 20px; /* 縮小內距，讓版面更緊湊 */
+            color: #839496;
+            font-size: 22px; /* 稍微縮小字體以利閱讀更多行 */
+            line-height: 1.8; /* 從 2.2 縮小至 1.8：緊湊但不擁擠 */
+            border-radius: 0;
+            cursor: pointer;
+            margin: 8px 0;
+            transition: none !important; /* 嚴禁過渡動畫，實現零延遲切換 */
+        }
+        .lyric-line.interlude {
+            color: #93A1A1;
+            font-size: 17px;
+            opacity: 0.5;
+        }
+        .lyric-line:not(.interlude):hover {
+            background-color: rgba(147, 161, 161, 0.1);
+            color: #586E75;
+        }
+        .lyric-line.highlight {
+            color: #B58900 !important; /* 經典 Solarized Yellow：醒目而不刺眼 */
+            background-color: transparent !important;
+            font-weight: bold;
+            /* 視覺輔助線：取代背景色，減少視覺重壓感 */
+            border-top: 1px dashed rgba(181, 137, 0, 0.3);
+            border-bottom: 1px dashed rgba(181, 137, 0, 0.3);
+        }
+        /* 視覺錨點：低調的前進指示器 */
+        .scroll-anchor {
+            position: fixed;
+            right: 30px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            pointer-events: none;
+            opacity: 0.12; /* 再調低一點，更隱形 */
+            z-index: 5;
+            color: #93A1A1;
+        }
+        .anchor-arrow {
+            font-size: 28px;
+            line-height: 1;
+        }
+        .anchor-line {
+            height: 80px;
+            width: 1px;
+            background: linear-gradient(to bottom, transparent, #93A1A1, transparent);
+        }
+        .placeholder-text {
+            color: #93A1A1;
+            font-size: 16px;
+            margin-top: -15vh;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 拖放提示層 -->
+    <div id="drop-overlay">📂 放開以載入（支援 ZIP / MP3 / LRC）</div>
+
+    <div id="top-panel">
+        <div class="control-row">
+            <!-- 🆕 直接載入 ZIP（內含 MP3+LRC） -->
+            <label class="file-input-btn btn-zip" id="zip-btn-label" title="直接選取轉檔產生的 ZIP，自動解壓並播放">📦 載入 ZIP
+                <input type="file" id="zip-file" accept=".zip">
+            </label>
+            <!-- 批次同時選取 MP3+LRC，自動配對 -->
+            <label class="file-input-btn btn-batch" title="可同時框選 MP3 與 LRC 兩個檔案，系統自動配對">📂 同時載入 (推薦)
+                <input type="file" id="batch-file" accept=".mp3,.lrc" multiple>
+            </label>
+            <label class="file-input-btn">🎵 MP3
+                <input type="file" id="mp3-file" accept=".mp3">
+            </label>
+            <label class="file-input-btn" style="background-color: #5CBB7A;">📄 LRC
+                <input type="file" id="lrc-file" accept=".lrc">
+            </label>
+            <span id="status-lbl">系統就緒，請載入音訊與歌詞檔案...</span>
+        </div>
+        <!-- 配對狀態列 -->
+        <div id="pair-status">
+            <span id="tag-mp3" class="pair-tag">🎵 MP3：未載入</span>
+            <span id="tag-lrc" class="pair-tag">📄 LRC：未載入</span>
+        </div>
+        <div class="control-row">
+            <audio id="audio-player" controls></audio>
+            <div class="speed-ctrl-group">
+                <button class="speed-btn" onclick="changeSpeed(-0.1)">🐢 放慢</button>
+                <span id="speed-display">速度: 1.0x</span>
+                <button class="speed-btn" onclick="changeSpeed(0.1)">🚀 加快</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="lyric-container">
+        <!-- 視覺錨點：前進/後退指示 -->
+        <div class="scroll-anchor">
+            <div class="anchor-arrow">▴</div>
+            <div class="anchor-line"></div>
+            <div class="anchor-arrow">▾</div>
+        </div>
+        <div class="placeholder-text" id="placeholder">
+            <p>💡 使用說明：</p>
+            <p>1. 請分別選取您的 <b>MP3 音訊檔案</b> 與 <b>LRC 歌詞檔</b>。</p>
+            <p>2. 播放中歌詞會<b>自動平滑捲動並保持置中</b>。</p>
+            <p>3. 可以<b>直接點擊任何一行文字</b>，音訊會瞬間跳轉至該進度。</p>
+        </div>
+    </div>
+
+    <script>
+        const audioPlayer = document.getElementById('audio-player');
+        const batchFileInput = document.getElementById('batch-file');
+        const mp3FileInput = document.getElementById('mp3-file');
+        const lrcFileInput = document.getElementById('lrc-file');
+        const zipFileInput = document.getElementById('zip-file');
+        const zipBtnLabel = document.getElementById('zip-btn-label');
+        const statusLbl = document.getElementById('status-lbl');
+        const lyricContainer = document.getElementById('lyric-container');
+        const speedDisplay = document.getElementById('speed-display');
+        const tagMp3 = document.getElementById('tag-mp3');
+        const tagLrc = document.getElementById('tag-lrc');
+        const dropOverlay = document.getElementById('drop-overlay');
+
+        let lyrics = [];
+        let currentIdx = -1;
+        let currentSpeed = 1.0;
+        let isSeeking = false;
+
+        // ── 暫存待配對檔案 ──
+        let pendingMp3 = null; // { stem, file }
+        let pendingLrc = null; // { stem, file }
+
+        // 取得不含副檔名的主檔名（小寫）
+        function getStem(name) { return name.replace(/\.[^.]+$/, '').toLowerCase(); }
+
+        // 更新配對狀態標籤
+        function updateTags() {
+            if (pendingMp3) { tagMp3.textContent = `🎵 ${pendingMp3.file.name}`; tagMp3.className = 'pair-tag ok'; }
+            else            { tagMp3.textContent = '🎵 MP3：未載入';               tagMp3.className = 'pair-tag'; }
+            if (pendingLrc) { tagLrc.textContent = `📄 ${pendingLrc.file.name}`; tagLrc.className = 'pair-tag ok'; }
+            else            { tagLrc.textContent = '📄 LRC：未載入';               tagLrc.className = 'pair-tag'; }
+        }
+
+        // 套用 MP3
+        function applyMp3(file) {
+            audioPlayer.src = URL.createObjectURL(file);
+            audioPlayer.play().catch(() => {});
+        }
+
+        // 嘗試配對並載入
+        function tryPair() {
+            if (pendingMp3 && pendingLrc) {
+                const matched = pendingMp3.stem === pendingLrc.stem;
+                statusLbl.innerText = matched
+                    ? `✅ 自動配對成功：${pendingMp3.file.name}`
+                    : `⚠️ 已載入（名稱不同）：${pendingMp3.file.name} + ${pendingLrc.file.name}`;
+                applyMp3(pendingMp3.file);
+                applyLrcFile(pendingLrc.file);
+            } else if (pendingMp3) {
+                statusLbl.innerText = `🎵 已載入 MP3，等待同名 LRC：${pendingMp3.file.name}`;
+                tagLrc.textContent = '📄 LRC：等待同名檔案…';
+                tagLrc.className = 'pair-tag wait';
+                applyMp3(pendingMp3.file);
+            } else if (pendingLrc) {
+                statusLbl.innerText = `📄 已載入 LRC，等待同名 MP3：${pendingLrc.file.name}`;
+                tagMp3.textContent = '🎵 MP3：等待同名檔案…';
+                tagMp3.className = 'pair-tag wait';
+                applyLrcFile(pendingLrc.file);
+            }
+            updateTags();
+        }
+
+        // 批次處理（同時選取或拖放）
+        function processFiles(fileList) {
+            const files = Array.from(fileList);
+            const mp3 = files.find(f => f.name.toLowerCase().endsWith('.mp3'));
+            const lrc = files.find(f => f.name.toLowerCase().endsWith('.lrc'));
+            if (mp3) pendingMp3 = { stem: getStem(mp3.name), file: mp3 };
+            if (lrc) pendingLrc = { stem: getStem(lrc.name), file: lrc };
+            tryPair();
+        }
+
+        // ── 🆕 ZIP 直接載入：解壓後自動配對 MP3+LRC ──
+        async function loadZipFile(file) {
+            zipBtnLabel.classList.add('loading');
+            statusLbl.innerText = '📦 正在解壓 ZIP...';
+            try {
+                const zip = await JSZip.loadAsync(file);
+                let mp3File = null, lrcFile = null;
+
+                // 搜尋 ZIP 內的 MP3 與 LRC（忽略 macOS 隱藏檔）
+                zip.forEach((relativePath, zipEntry) => {
+                    if (zipEntry.dir) return;
+                    const name = relativePath.split('/').pop(); // 只取檔名
+                    if (name.startsWith('__MACOSX') || name.startsWith('.')) return;
+                    const lower = name.toLowerCase();
+                    if (!mp3File && lower.endsWith('.mp3')) mp3File = { name, entry: zipEntry };
+                    if (!lrcFile && lower.endsWith('.lrc')) lrcFile = { name, entry: zipEntry };
+                });
+
+                if (!mp3File && !lrcFile) {
+                    statusLbl.innerText = '⚠️ ZIP 內找不到 MP3 或 LRC 檔案';
+                    return;
+                }
+
+                // 解壓 MP3 → Blob → 套用
+                if (mp3File) {
+                    const blob = await mp3File.entry.async('blob');
+                    const realFile = new File([blob], mp3File.name, { type: 'audio/mpeg' });
+                    pendingMp3 = { stem: getStem(mp3File.name), file: realFile };
+                }
+
+                // 解壓 LRC → ArrayBuffer → 套用（保留原本編碼偵測邏輯）
+                if (lrcFile) {
+                    const blob = await lrcFile.entry.async('blob');
+                    const realFile = new File([blob], lrcFile.name, { type: 'text/plain' });
+                    pendingLrc = { stem: getStem(lrcFile.name), file: realFile };
+                }
+
+                statusLbl.innerText = `📦 ZIP 解壓完成：${file.name}`;
+                tryPair();
+            } catch (err) {
+                statusLbl.innerText = `❌ ZIP 解壓失敗：${err.message}`;
+            } finally {
+                zipBtnLabel.classList.remove('loading');
+                // 清除 input value，讓同一個 ZIP 可重複載入
+                zipFileInput.value = '';
+            }
+        }
+
+        zipFileInput.addEventListener('change', e => {
+            const file = e.target.files[0];
+            if (file) loadZipFile(file);
+        });
+
+        // ── 拖放也支援 ZIP ──
+        // (原有 processFiles 補充 ZIP 處理)
+        const _originalProcessFiles = processFiles;
+
+        // ── 批次選取（同時選 MP3+LRC）──
+        batchFileInput.addEventListener('change', e => { if (e.target.files.length) processFiles(e.target.files); });
+
+        // ── 單獨選 MP3 ──
+        mp3FileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            pendingMp3 = { stem: getStem(file.name), file };
+            tryPair();
+        });
+
+        // 監聽拖曳進度條狀態，避免滾動衝突
+        audioPlayer.addEventListener('seeking', () => { isSeeking = true; });
+        audioPlayer.addEventListener('seeked',  () => { isSeeking = false; });
+
+        // ── 單獨選 LRC，嘗試與已載入 MP3 配對 ──
+        lrcFileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            pendingLrc = { stem: getStem(file.name), file };
+            tryPair();
+        });
+
+        // ── 拖放支援（支援拖入 ZIP / MP3 / LRC）──
+        document.body.addEventListener('dragover', e => { e.preventDefault(); dropOverlay.classList.add('active'); });
+        document.body.addEventListener('dragleave', e => { if (!e.relatedTarget) dropOverlay.classList.remove('active'); });
+        document.body.addEventListener('drop', e => {
+            e.preventDefault();
+            dropOverlay.classList.remove('active');
+            const files = Array.from(e.dataTransfer.files);
+            const zipF = files.find(f => f.name.toLowerCase().endsWith('.zip'));
+            if (zipF) {
+                loadZipFile(zipF);
+            } else if (files.length) {
+                processFiles(files);
+            }
+        });
+
+        // ── 解析 LRC 檔案（自動偵測編碼）──
+        function applyLrcFile(file) {
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                const buffer = evt.target.result;
+                let text = new TextDecoder('utf-8').decode(buffer);
+                let parsed = parseLrcToArray(text);
+                if (text.includes('\ufffd') || parsed.length === 0) {
+                    text = new TextDecoder('big5').decode(buffer);
+                    parsed = parseLrcToArray(text);
+                    if (text.includes('\ufffd') || parsed.length === 0) {
+                        text = new TextDecoder('gbk').decode(buffer);
+                        parsed = parseLrcToArray(text);
+                    }
+                }
+                lyrics = parsed;
+                renderLyrics();
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function parseLrcToArray(text) {
+            const result = [];
+            const lines = text.split('\n');
+            const pattern = /\[(\d+):(\d+)(?:\.(\d+))?\](.*)/;
+            let count = 0;
+
+            lines.forEach(line => {
+                const match = pattern.exec(line.trim());
+                if (match) {
+                    const mins = parseInt(match[1]);
+                    const secs = parseInt(match[2]);
+                    let hundredths = parseInt(match[3] || "00");
+                    if ((match[3] || "").length === 1) hundredths *= 10;
+
+                    const totalSeconds = mins * 60 + secs + (hundredths / 100);
+                    const lyricText = match[4].trim();
+
+                    count++;
+                    result.push({
+                        time: totalSeconds,
+                        text: lyricText || " ‧ ‧ ‧ ",
+                        isInterlude: !lyricText, // 標記是否為空白/間奏行
+                        id: `line_${count}`
+                    });
+                }
+            });
+            return result.sort((a, b) => a.time - b.time);
+        }
+
+        function renderLyrics() {
+            lyricContainer.innerHTML = '';
+            currentIdx = -1;
+
+            if (lyrics.length === 0) {
+                lyricContainer.innerHTML = '<div style="color:#d9534f; font-weight:bold; margin-top:50px; font-size:18px;">⚠️ 無法解析此 LRC 檔案格式，請確認是否有時間標籤。</div>';
+                return;
+            }
+
+            const fragment = document.createDocumentFragment();
+            lyrics.forEach(item => {
+                const div = document.createElement('div');
+                div.className = item.isInterlude ? 'lyric-line interlude' : 'lyric-line';
+                div.id = item.id;
+                div.setAttribute('data-time', item.time);
+                div.innerText = item.text;
+                fragment.appendChild(div);
+            });
+            lyricContainer.appendChild(fragment);
+        }
+
+        audioPlayer.addEventListener('timeupdate', function() {
+            if (lyrics.length === 0) return;
+
+            const currentTime = audioPlayer.currentTime;
+            let targetIdx = -1;
+            let low = 0, high = lyrics.length - 1;
+
+            // 高效二分搜尋
+            while (low <= high) {
+                let mid = Math.floor((low + high) / 2);
+                if (currentTime >= lyrics[mid].time) {
+                    targetIdx = mid;
+                    low = mid + 1;
+                } else {
+                    high = mid - 1;
+                }
+            }
+
+            if (targetIdx !== currentIdx && targetIdx !== -1) {
+                // 移除舊高亮
+                if (currentIdx !== -1) {
+                    const oldLine = document.getElementById(lyrics[currentIdx].id);
+                    if (oldLine) oldLine.classList.remove('highlight');
+                }
+
+                currentIdx = targetIdx;
+                const activeLine = document.getElementById(lyrics[currentIdx].id);
+                
+                if (activeLine) {
+                    activeLine.classList.add('highlight');
+
+                    // 計算捲動位置，使歌詞精確置中
+                    // scrollTop = 元素偏移 - 容器高度一半 + 元素高度一半
+                    const containerHeight = lyricContainer.clientHeight;
+                    const lineOffset = activeLine.offsetTop;
+                    const lineHeight = activeLine.offsetHeight;
+                    const targetScrollTop = lineOffset - (containerHeight / 2) + (lineHeight / 2);
+
+                    // 只有在非手動拉進度條時才使用平滑捲動
+                    const behavior = isSeeking ? 'auto' : 'smooth';
+                    
+                    lyricContainer.scrollTo({
+                        top: targetScrollTop,
+                        behavior: behavior
+                    });
+                }
+            }
+        });
+
+        lyricContainer.addEventListener('click', function(e) {
+            if (e.target && e.target.classList.contains('lyric-line') && !e.target.classList.contains('interlude')) {
+                const targetTime = parseFloat(e.target.getAttribute('data-time'));
+                if (!isNaN(targetTime)) {
+                    audioPlayer.currentTime = targetTime;
+                    if (audioPlayer.paused) audioPlayer.play();
+                }
+            }
+        });
+
+        function changeSpeed(delta) {
+            currentSpeed = Math.round((currentSpeed + delta) * 10) / 10;
+            if (currentSpeed < 0.5) currentSpeed = 0.5;
+            if (currentSpeed > 2.0) currentSpeed = 2.0;
+            audioPlayer.playbackRate = currentSpeed;
+            speedDisplay.innerText = `速度: ${currentSpeed}x`;
+        }
+    </script>
+</body>
+</html>

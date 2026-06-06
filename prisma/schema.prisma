@@ -1,0 +1,30 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// 發音字典
+model PronunciationDictionary {
+  id           Int      @id @default(autoincrement())
+  originalWord String   @unique
+  phoneticWord String
+  category     String?  // 例如：佛學、醫學
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// 轉檔任務
+model ConversionTask {
+  id          String   @id @default(uuid())
+  fileName    String
+  status      String   @default("PENDING") // PENDING, PROCESSING, COMPLETED, FAILED
+  progress    Int      @default(0)
+  resultPath  String?
+  errorMessage String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

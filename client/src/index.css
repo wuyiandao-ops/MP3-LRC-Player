@@ -1,0 +1,214 @@
+:root {
+  --app-bg: #FFFFFF;
+  --sidebar-bg: #F8F9FA;
+  --header-bg: #E8E2D6;
+  --header-border: #D1C9B8;
+  --btn-rose: #B05B77;
+  --text-black: #000000;
+  --border-light: #E8E2D6;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: 'Noto Sans TC', sans-serif;
+  background-color: var(--app-bg);
+  color: var(--text-black);
+}
+
+.st-container {
+  max-width: 900px;
+  margin: 0 auto;
+  display: flex;
+  min-height: 100vh;
+}
+
+/* 側邊欄 ⚙️ 系統設定 */
+.st-sidebar {
+  width: 260px;
+  background-color: var(--sidebar-bg);
+  border-right: 3px solid var(--border-light);
+  padding: 20px;
+  flex-shrink: 0;
+}
+
+.st-sidebar h2 {
+  background-color: var(--header-bg) !important;
+  color: var(--text-black);
+  padding: 4px 10px;
+  font-size: 0.9rem !important;
+  font-weight: bold;
+  border: 1px solid var(--header-border);
+  margin-top: 0;
+}
+
+.st-sidebar label {
+  font-weight: 800;
+  font-size: 0.9rem;
+  display: block;
+  margin: 15px 0 5px;
+}
+
+.st-control {
+  width: 100%;
+  border: 1.5px solid var(--border-light);
+  border-radius: 6px;
+  padding: 8px;
+  font-weight: 600;
+}
+
+/* 主內容區 */
+.st-main {
+  flex: 1;
+  padding: 30px;
+  max-width: 720px;
+}
+
+h1 {
+  background-color: var(--header-bg) !important;
+  color: var(--text-black) !important;
+  padding: 15px !important;
+  border-radius: 8px !important;
+  border: 2px solid var(--header-border) !important;
+  text-align: center !important;
+  font-size: 1.8rem !important;
+  font-weight: 900 !important;
+  margin-bottom: 5px;
+}
+
+.st-subheader {
+  background-color: var(--header-bg) !important;
+  color: var(--text-black) !important;
+  padding: 6px 15px !important;
+  border-radius: 4px !important;
+  display: block !important;
+  width: 100% !important;
+  font-size: 1rem !important;
+  font-weight: 800 !important;
+  border: 1px solid var(--header-border) !important;
+  margin: 20px 0 10px;
+}
+
+/* 玫瑰紅按鈕 */
+.st-button {
+  background-color: var(--btn-rose) !important;
+  color: #FFFFFF !important;
+  font-size: 1rem !important;
+  font-weight: 700 !important;
+  border: none !important;
+  border-radius: 6px !important;
+  padding: 12px 20px !important;
+  width: 100% !important;
+  cursor: pointer;
+  margin-top: 10px;
+}
+
+.st-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* 雙欄佈局 */
+.st-columns {
+  display: flex;
+  gap: 30px;
+  margin-top: 20px;
+}
+
+.st-col-left { flex: 1.2; }
+.st-col-right { flex: 1; }
+
+/* 字典表格 */
+.rule-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+  font-size: 0.85rem;
+}
+
+.rule-table th, .rule-table td {
+  border: 1px solid var(--border-light);
+  padding: 8px;
+  text-align: left;
+}
+
+.rule-table th { background: var(--header-bg); }
+
+/* 轉檔進度 */
+.st-progress-bar {
+  height: 20px;
+  background: #eee;
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 10px 0;
+}
+
+.st-progress-fill {
+  height: 100%;
+  background: var(--btn-rose);
+  transition: width 0.3s;
+}
+
+/* 專家建議：紙質沉浸式 LRC 預覽器 */
+.lrc-preview-container {
+  height: 240px; /* 增加高度 */
+  background: #F4F1EA; /* 古法造紙色 */
+  color: #2C3E50; /* 深石板藍黑 */
+  border: 1px solid #D1C9B8;
+  border-radius: 8px;
+  overflow: hidden;
+  position: relative;
+  margin-top: 15px;
+  font-family: 'Noto Serif TC', serif;
+  box-shadow: inset 0 2px 4px rgba(0,0,0,0.05);
+}
+
+.lrc-scroll-window {
+  position: absolute;
+  width: 100%;
+  top: 50%;
+  left: 0;
+  /* 移除 transition，改為零動畫即時翻頁 */
+  transition: none; 
+  text-align: center;
+}
+
+.lrc-line {
+  height: 48px; /* 加寬行高 */
+  line-height: 48px;
+  font-size: 1.15rem;
+  transition: opacity 0.2s ease; /* 僅保留顏色淡入，位置則即時跳動 */
+  opacity: 0.2; /* 非當前行大幅淡化 */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 15px;
+}
+
+.lrc-line.active {
+  color: #2C3E50;
+  opacity: 1;
+  font-weight: 900;
+  transform: scale(1.05); /* 輕微放大以定位 */
+}
+
+/* 視覺錨點：隱形引導箭頭 */
+.lrc-anchor {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 2rem;
+  color: #2C3E50;
+  opacity: 0.15; /* 15% 透明度，專注時會隱形 */
+  pointer-events: none;
+  font-family: monospace;
+  transition: opacity 0.3s ease;
+}
+
+.lrc-anchor.left { left: 12px; }
+.lrc-anchor.right { right: 12px; }
+
+.lrc-preview-container:hover .lrc-anchor {
+  opacity: 0.45; /* 觸控/懸停時亮起 */
+}
