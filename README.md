@@ -2,6 +2,26 @@
 
 這是一款專為長篇文獻（佛學、古籍）設計的專業 TTS 工具，支援 TXT、DOCX、EPUB 多格式解析，並實現「聽音正確，閱字無誤」的 LRC 歌詞同步體驗。
 
+# Document to MP3+LRC Converter & Reader
+
+## 📌 專案簡介 / About the Project
+本專案是一款強大的文字轉語音（TTS）與電子書閱讀工具，支援將常見的文本格式轉換為帶有歌詞字幕的音訊檔案，並提供流暢的同步朗讀體驗。
+
+This project is a powerful Text-to-Speech (TTS) and e-book reading tool designed to convert standard text formats into audio files with synchronized lyrics/subtitles, providing a seamless read-aloud experience.
+
+---
+
+## ✨ 核心功能 / Key Features
+
+### 🇹🇼 中文
+* **多格式轉換**：支援將 **TXT**、**DOCX** 及 **EPUB** 格式的電子書或文件，快速轉換為 **MP3（音訊）+ LRC（同步字幕）** 檔案。
+* **動態同步朗讀**：內建類似電子書閱讀器的播放介面，語音與文字精準同步，實現**逐行依次往下**的沉浸式閱讀與聆聽體驗。
+
+### 🇬🇧 English
+* **Multi-Format Conversion**: Effortlessly convert **TXT**, **DOCX**, and **EPUB** files into **MP3 (Audio) + LRC (Synchronized Subtitles)** format.
+* **Synchronized Read-Aloud**: Features an intuitive, e-book reader-like interface that synchronizes voice and text perfectly, allowing users to follow along **line by line** as the content is read aloud.
+
+
 ## 🚀 執行教學
 
 ### 1. 環境準備
